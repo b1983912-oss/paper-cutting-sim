@@ -16,9 +16,10 @@
 
 ## 資料夾結構
 <!-- 初始化時自動掃描生成，之後新增檔案要更新 -->
+- `.gitignore`：GDrive 與敏感檔忽略清單
 - `AGENTS.md`：專案藍圖
 - `handoff.md`：跨 session / 跨 Agent 交接檔
-- `index.html`、`styles.css`、`manifest.webmanifest`、`sw.js`：平板觸控主頁面與 PWA 離線快取
+- `index.html`、`styles.css`、`manifest.webmanifest`、`sw.js`：平板／手機觸控主頁面與 PWA 離線快取
 - `assets/icon.svg`：應用圖示
 - `src/app.js`：主應用流程與相機／觸控互動控制
 - `src/core/folds.js`：2／4／6／8／12 折對稱幾何與摺軸定義
@@ -29,12 +30,12 @@
 - `tests/core.test.mjs`：核心演算法單元測試（`node --test`）
 - `rdq/RDQ-spec-paper-cutting-sim-20261222.md`：已確認之 RDQ 需求規格卡（`status: confirmed`）
 
-## 同步層級（本專案初始化至 L1 ＋ L3）
+## 同步層級（本專案已建置 L1 ＋ L2 ＋ L3）
 
 | 層級 | 平台 | 位置 | 讀取時機 |
 |------|------|------|---------|
 | L1 | 本地（GDrive） | `AGENTS.md`＋`handoff.md` | 每個 session |
-| L2 | GitHub | 未啟用（本機 `gh` 尚未登入，之後可補建私有 repo） | 指定時 |
+| L2 | GitHub | `https://github.com/b1983912-oss/paper-cutting-sim`（Public，Pages：`https://b1983912-oss.github.io/paper-cutting-sim/`） | 指定時 |
 | L3 | Obsidian | `視覺藝術-線上剪紙模擬工具/專案工作流程.md` | 有需要時 |
 
 ## 工作約定
