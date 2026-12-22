@@ -1,4 +1,4 @@
-const CACHE_NAME = 'paper-cutting-sim-v1';
+const CACHE_NAME = 'paper-cutting-sim-v2';
 const ASSETS = [
   './',
   './index.html',

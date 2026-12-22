@@ -489,3 +489,18 @@ html, body {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Footer */
+.app-footer {
+  max-width: 1360px;
+  margin: 4px auto 0;
+  padding: 14px 18px 24px;
+  text-align: center;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.app-footer p {
+  margin: 0;
+}
