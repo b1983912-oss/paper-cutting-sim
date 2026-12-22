@@ -1,0 +1,17 @@
+{
+  "name": "視覺藝術-線上剪紙模擬工具",
+  "short_name": "剪紙模擬工坊",
+  "description": "讓學生在實體摺紙構圖或虛擬試畫後，檢測是否斷裂分離並預覽展開成品的視覺藝術輔助工具。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#b91c1c",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

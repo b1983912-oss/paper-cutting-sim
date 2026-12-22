@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#b91c1c" />
+  <title>視覺藝術｜線上剪紙模擬與斷裂檢測工坊</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true">✂️</span>
+      <div>
+        <h1>線上剪紙模擬與斷裂檢測工坊</h1>
+        <p class="subtitle">先摺、先畫、先檢測——確認不會斷裂再動刀</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <div class="mode-switch" role="tablist" aria-label="輸入模式">
+        <button id="btnModePhoto" class="mode-btn active" role="tab" aria-selected="true">📷 拍照辨識</button>
+        <button id="btnModeDraw" class="mode-btn" role="tab" aria-selected="false">✏️ 免拍照試畫</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="fold-bar" aria-label="步驟一：選擇摺紙方式">
+    <span class="step-pill">① 選擇摺法</span>
+    <div id="foldSelector" class="fold-pills"></div>
+    <span id="foldDesc" class="fold-desc"></span>
+  </section>
+
+  <main class="workspace">
+    <!-- 左欄：輸入與構圖區（拍照校正 或 虛擬試畫） -->
+    <section class="panel input-panel">
+      <div class="panel-head">
+        <span class="step-pill">② <span id="inputStepTitle">拍照對準框線並調整</span></span>
+        <div class="legend-inline">
+          <span class="dot dot-fold"></span><span>虛線＝摺痕</span>
+          <span class="dot dot-open"></span><span>藍線＝開口邊</span>
+          <span class="dot dot-cut"></span><span>紅色＝將剪除</span>
+        </div>
+      </div>
+
+      <!-- 拍照模式內容 -->
+      <div id="photoSection" class="mode-section">
+        <div id="httpsWarning" class="notice-banner hidden">
+          ⚠️ 偵測到目前非 HTTPS 加密連線，iPad Safari 可能無法直接開啟即時鏡頭；您仍可點選「從相簿／系統相機拍照」上傳照片。
+        </div>
+
+        <!-- 階段 A：即時相機畫面 -->
+        <div id="cameraStage" class="stage-box">
+          <div class="viewport-wrap">
+            <video id="cameraVideo" playsinline autoplay muted></video>
+            <canvas id="cameraGuideCanvas" class="overlay-canvas"></canvas>
+            <div id="cameraPlaceholder" class="camera-placeholder">
+              <p id="cameraGuideText">請選擇摺法後開啟相機，將摺好的紙張與鉛筆草圖對準畫面框線</p>
+              <div class="placeholder-actions">
+                <button id="btnStartCamera" class="btn btn-primary btn-lg">📷 開啟平板相機</button>
+                <label class="btn btn-secondary btn-lg file-btn">
+                  🖼️ 從相機／相簿選圖
+                  <input id="fileInput" type="file" accept="image/*" capture="environment" hidden />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="cameraLiveControls" class="toolbar hidden">
+            <button id="btnCapture" class="btn btn-primary btn-lg">📸 拍下草圖</button>
+            <label class="btn btn-secondary file-btn">
+              🖼️ 改選相簿照片
+              <input id="fileInputLive" type="file" accept="image/*" capture="environment" hidden />
+            </label>
+            <button id="btnStopCamera" class="btn btn-ghost">關閉鏡頭</button>
+          </div>
+        </div>
+
+        <!-- 階段 B：四點透視校正與對比調整 -->
+        <div id="adjustStage" class="stage-box hidden">
+          <div class="sub-tabs">
+            <button id="btnViewQuad" class="sub-tab active">1. 拖曳四點對齊紙張</button>
+            <button id="btnViewMask" class="sub-tab">2. 檢視剪除判讀結果</button>
+          </div>
+
+          <div id="quadWrap" class="viewport-wrap touch-none">
+            <canvas id="quadCanvas"></canvas>
+          </div>
+
+          <div id="maskWrap" class="viewport-wrap hidden">
+            <canvas id="photoMaskCanvas"></canvas>
+          </div>
+
+          <div class="toolbar wrap">
+            <button id="btnRotatePhoto" class="btn btn-secondary">↻ 旋轉 90°</button>
+            <button id="btnResetQuad" class="btn btn-secondary">↺ 重設框線</button>
+            <button id="btnRetake" class="btn btn-ghost">📷 重拍／換圖</button>
+          </div>
+
+          <div class="sliders-box">
+            <label class="slider-row">
+              <span>亮度微調</span>
+              <input id="sliderBrightness" type="range" min="-60" max="60" value="0" />
+              <output id="valBrightness">0</output>
+            </label>
+            <label class="slider-row">
+              <span>對比強化</span>
+              <input id="sliderContrast" type="range" min="70" max="240" value="130" />
+              <output id="valContrast">1.3</output>
+            </label>
+            <label class="slider-row">
+              <span>鉛筆靈敏度</span>
+              <input id="sliderSensitivity" type="range" min="4" max="32" value="13" />
+              <output id="valSensitivity">13</output>
+            </label>
+            <div class="infer-mode-row">
+              <span>判讀方式：</span>
+              <label class="radio-chip">
+                <input type="radio" name="inferMode" value="auto" checked /> 自動推測（含封閉線與邊角）
+              </label>
+              <label class="radio-chip">
+                <input type="radio" name="inferMode" value="shaded" /> 僅塗黑處剪掉
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 免拍照虛擬試畫模式內容 -->
+      <div id="drawSection" class="mode-section hidden">
+        <div class="toolbar wrap">
+          <button id="toolCutBrush" class="btn btn-tool active">✂️ 剪除筆刷</button>
+          <button id="toolPolyCut" class="btn btn-tool">📐 多邊形剪刀</button>
+          <button id="toolRestoreBrush" class="btn btn-tool">🩹 修補紙張</button>
+          <button id="btnUndoDraw" class="btn btn-secondary">↶ 復原</button>
+          <button id="btnResetDraw" class="btn btn-ghost">🗑️ 全部復原</button>
+        </div>
+
+        <div id="polyHint" class="mini-hint hidden">
+          點擊紙面建立剪裁頂點，點「✂️ 完成此刀」或雙擊即可剪除該多邊形區域。
+          <button id="btnFinishPoly" class="btn btn-primary btn-sm">✂️ 完成此刀</button>
+          <button id="btnCancelPoly" class="btn btn-ghost btn-sm">取消</button>
+        </div>
+
+        <div class="viewport-wrap touch-none">
+          <canvas id="drawCanvas" width="480" height="480"></canvas>
+        </div>
+
+        <div class="sliders-box compact">
+          <label class="slider-row">
+            <span>筆刷粗細</span>
+            <input id="sliderBrushSize" type="range" min="4" max="38" value="16" />
+            <output id="valBrushSize">16</output>
+          </label>
+          <div class="sample-row">
+            <span>課堂示範：</span>
+            <button id="btnSampleIntact" class="btn btn-secondary btn-sm">🌸 載入不斷裂範例</button>
+            <button id="btnSampleBroken" class="btn btn-secondary btn-sm">💥 載入會斷裂反例</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右欄：展開預覽與可行性檢測區 -->
+    <section class="panel preview-panel">
+      <div class="panel-head">
+        <span class="step-pill">③ 展開預覽與斷裂檢測</span>
+        <label class="toggle-chip">
+          <input id="chkShowAxes" type="checkbox" checked /> 疊加摺痕軸線
+        </label>
+      </div>
+
+      <div id="statusBanner" class="status-banner status-intact" role="status" aria-live="polite">
+        <strong id="statusTitle">✅ 結構完整（共 1 塊）</strong>
+        <p id="statusDetail">目前草圖不會斷裂分離，可以安心照線動刀。</p>
+      </div>
+
+      <div class="viewport-wrap preview-wrap">
+        <canvas id="unfoldedCanvas" width="520" height="520"></canvas>
+      </div>
+
+      <div class="preview-controls">
+        <div class="theme-picker" aria-label="紙張顏色">
+          <span>色紙：</span>
+          <button class="swatch active" data-theme="red" style="background:#c8232c" title="傳統剪紙紅"></button>
+          <button class="swatch" data-theme="indigo" style="background:#1e3a5f" title="藍染靛青"></button>
+          <button class="swatch" data-theme="gold" style="background:#d97706" title="慶典金黃"></button>
+          <button class="swatch" data-theme="ink" style="background:#1f2937" title="水墨玄黑"></button>
+        </div>
+
+        <div class="export-actions">
+          <button id="btnExportPng" class="btn btn-secondary">⬇️ 展開圖 PNG</button>
+          <button id="btnExportCompare" class="btn btn-primary">⬇️ 單側／展開對照 PNG</button>
+          <button id="btnExportSvg" class="btn btn-secondary">⬇️ 向量 SVG</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
