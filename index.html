@@ -9,7 +9,7 @@
   <title>視覺藝術｜線上剪紙模擬與斷裂檢測工坊</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=20261223b" />
+  <link rel="stylesheet" href="./styles.css?v=20261223c" />
 </head>
 <body>
   <header class="app-header">
@@ -91,8 +91,24 @@
             <canvas id="quadCanvas"></canvas>
           </div>
 
-          <div id="maskWrap" class="viewport-wrap hidden">
-            <canvas id="photoMaskCanvas"></canvas>
+          <div id="maskSection" class="hidden">
+            <div class="toolbar wrap" style="margin-top:0;margin-bottom:8px;">
+              <button id="btnPhotoCutBrush" type="button" class="btn btn-tool">✂️ 剪除筆刷</button>
+              <button id="btnPhotoRestoreBrush" type="button" class="btn btn-tool active">🩹 修補紙張</button>
+              <button id="btnPhotoUndo" type="button" class="btn btn-secondary">↶ 復原</button>
+              <button id="btnPhotoResetEdits" type="button" class="btn btn-ghost">↺ 清除手修</button>
+            </div>
+            <div id="maskWrap" class="viewport-wrap touch-none">
+              <canvas id="photoMaskCanvas"></canvas>
+            </div>
+            <div class="sliders-box compact">
+              <label class="slider-row">
+                <span>手修筆刷</span>
+                <input id="sliderPhotoBrushSize" type="range" min="4" max="38" value="14" />
+                <output id="valPhotoBrushSize">14</output>
+              </label>
+              <span class="infer-hint">👆 可直接塗抹上方預覽修正辨識誤差：剪除＝標紅剪掉、修補＝還原保留</span>
+            </div>
           </div>
 
           <div class="toolbar wrap">
@@ -215,6 +231,6 @@
     <p>© 2026 Chen, Zhi-Xian｜歡迎教育用途免費分享使用</p>
   </footer>
 
-  <script type="module" src="./src/app.js?v=20261223b"></script>
+  <script type="module" src="./src/app.js?v=20261223c"></script>
 </body>
 </html>

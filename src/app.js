@@ -25,6 +25,13 @@ const state = {
   inferMode: 'smart',
   resolvedInferMode: 'smart',
   enhancedRgba: null,
+  photoBaseDomainMask: createCleanDomainMask('fold8', DOMAIN_SIZE),
+  photoManualOverride: new Int8Array(DOMAIN_SIZE * DOMAIN_SIZE).fill(-1),
+  photoUndoStack: [],
+  photoBrushTool: 'restore', // 'cut' | 'restore'
+  photoBrushSize: 14,
+  isPhotoPainting: false,
+  lastPhotoPaintPt: null,
   photoDomainMask: createCleanDomainMask('fold8', DOMAIN_SIZE),
 
   // Draw pipeline state
@@ -68,9 +75,16 @@ const el = {
   btnViewQuad: document.getElementById('btnViewQuad'),
   btnViewMask: document.getElementById('btnViewMask'),
   quadWrap: document.getElementById('quadWrap'),
+  maskSection: document.getElementById('maskSection'),
   maskWrap: document.getElementById('maskWrap'),
   quadCanvas: document.getElementById('quadCanvas'),
   photoMaskCanvas: document.getElementById('photoMaskCanvas'),
+  btnPhotoCutBrush: document.getElementById('btnPhotoCutBrush'),
+  btnPhotoRestoreBrush: document.getElementById('btnPhotoRestoreBrush'),
+  btnPhotoUndo: document.getElementById('btnPhotoUndo'),
+  btnPhotoResetEdits: document.getElementById('btnPhotoResetEdits'),
+  sliderPhotoBrushSize: document.getElementById('sliderPhotoBrushSize'),
+  valPhotoBrushSize: document.getElementById('valPhotoBrushSize'),
   btnRotatePhoto: document.getElementById('btnRotatePhoto'),
   btnResetQuad: document.getElementById('btnResetQuad'),
   btnRetake: document.getElementById('btnRetake'),
@@ -175,7 +189,9 @@ function selectFold(foldId) {
   state.polyPoints = [];
   state.drawUndoStack = [];
   state.drawDomainMask = createCleanDomainMask(foldId, DOMAIN_SIZE);
+  state.photoBaseDomainMask = createCleanDomainMask(foldId, DOMAIN_SIZE);
   state.photoDomainMask = createCleanDomainMask(foldId, DOMAIN_SIZE);
+  resetPhotoManualOverrides();
 
   renderFoldPills();
   drawCameraGuide();
@@ -332,6 +348,7 @@ function setCapturedPhoto(canvas, alignedToGuide) {
 
   el.cameraStage.classList.add('hidden');
   el.adjustStage.classList.remove('hidden');
+  resetPhotoManualOverrides();
   setPhotoSubView('quad');
   renderQuadEditor();
   runPhotoInference();
@@ -348,6 +365,7 @@ function rotatePhoto90() {
   ctx.rotate(Math.PI / 2);
   ctx.drawImage(src, -src.width / 2, -src.height / 2);
   state.sourceCanvas = rot;
+  resetPhotoManualOverrides();
   renderQuadEditor();
   runPhotoInference();
 }
@@ -357,7 +375,7 @@ function setPhotoSubView(view) {
   el.btnViewQuad.classList.toggle('active', view === 'quad');
   el.btnViewMask.classList.toggle('active', view === 'mask');
   el.quadWrap.classList.toggle('hidden', view !== 'quad');
-  el.maskWrap.classList.toggle('hidden', view !== 'mask');
+  el.maskSection?.classList.toggle('hidden', view !== 'mask');
 }
 
 function getLetterboxTransform(canvasW, canvasH, imgW, imgH) {
@@ -474,19 +492,57 @@ function runPhotoInference() {
   });
 
   state.enhancedRgba = enhancedRgba;
-  state.photoDomainMask = domainMask;
+  state.photoBaseDomainMask = domainMask;
   state.resolvedInferMode = resolvedMode || state.inferMode;
   updateInferStatusHint();
+  applyPhotoManualOverrides();
+  renderPhotoMaskView();
+  updatePreview();
+}
 
+function resetPhotoManualOverrides() {
+  state.photoManualOverride.fill(-1);
+  state.photoUndoStack = [];
+}
+
+function pushPhotoUndo() {
+  state.photoUndoStack.push(new Int8Array(state.photoManualOverride));
+  if (state.photoUndoStack.length > 25) {
+    state.photoUndoStack.shift();
+  }
+}
+
+function undoPhotoEdit() {
+  if (state.photoUndoStack.length === 0) return;
+  state.photoManualOverride = state.photoUndoStack.pop();
+  applyPhotoManualOverrides();
+  renderPhotoMaskView();
+  updatePreview();
+}
+
+function applyPhotoManualOverrides() {
+  const merged = new Uint8Array(state.photoBaseDomainMask);
+  const ov = state.photoManualOverride;
+  const denom = DOMAIN_SIZE - 1;
+  for (let y = 0; y < DOMAIN_SIZE; y++) {
+    for (let x = 0; x < DOMAIN_SIZE; x++) {
+      const idx = y * DOMAIN_SIZE + x;
+      if (ov[idx] !== -1 && isInsideDomain(state.foldId, x / denom, y / denom)) {
+        merged[idx] = ov[idx];
+      }
+    }
+  }
+  state.photoDomainMask = merged;
+}
+
+function renderPhotoMaskView() {
   el.photoMaskCanvas.width = 480;
   el.photoMaskCanvas.height = 480;
-  renderDomainCanvas(el.photoMaskCanvas, state.foldId, domainMask, DOMAIN_SIZE, {
-    enhancedRgba,
+  renderDomainCanvas(el.photoMaskCanvas, state.foldId, state.photoDomainMask, DOMAIN_SIZE, {
+    enhancedRgba: state.enhancedRgba,
     showGuides: true,
     paperColor: PAPER_THEMES[state.themeKey].fill,
   });
-
-  updatePreview();
 }
 
 /* ==================== Virtual Draw Mode ==================== */
@@ -505,11 +561,11 @@ function undoDraw() {
   updatePreview();
 }
 
-function paintBrushAt(u, v, value) {
+function paintMaskBrushAt(mask, u, v, brushSizePx, value) {
   const denom = DOMAIN_SIZE - 1;
   const cx = Math.round(u * denom);
   const cy = Math.round(v * denom);
-  const rad = Math.max(2, Math.round((state.brushSize / 480) * DOMAIN_SIZE));
+  const rad = Math.max(2, Math.round((brushSizePx / 480) * DOMAIN_SIZE));
   const r2 = rad * rad;
 
   const y0 = Math.max(0, cy - rad);
@@ -522,18 +578,24 @@ function paintBrushAt(u, v, value) {
     for (let x = x0; x <= x1; x++) {
       const dx = x - cx;
       if (dx * dx + dy * dy <= r2 && isInsideDomain(state.foldId, x / denom, y / denom)) {
-        state.drawDomainMask[y * DOMAIN_SIZE + x] = value;
+        mask[y * DOMAIN_SIZE + x] = value;
       }
     }
   }
 }
 
-function paintLineSegment(p0, p1, value) {
+function paintMaskSegment(mask, p0, p1, brushSizePx, value) {
   const dist = Math.hypot(p1.u - p0.u, p1.v - p0.v);
   const steps = Math.max(1, Math.ceil(dist * DOMAIN_SIZE * 0.8));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    paintBrushAt(p0.u + (p1.u - p0.u) * t, p0.v + (p1.v - p0.v) * t, value);
+    paintMaskBrushAt(
+      mask,
+      p0.u + (p1.u - p0.u) * t,
+      p0.v + (p1.v - p0.v) * t,
+      brushSizePx,
+      value
+    );
   }
 }
 
@@ -795,15 +857,67 @@ function bindEvents() {
   el.btnRotatePhoto.addEventListener('click', rotatePhoto90);
   el.btnResetQuad.addEventListener('click', () => {
     state.quadNorm = structuredClone(FOLD_PRESETS[state.foldId].defaultQuad);
+    resetPhotoManualOverrides();
     renderQuadEditor();
     runPhotoInference();
   });
   el.btnRetake.addEventListener('click', () => {
     state.sourceCanvas = null;
+    resetPhotoManualOverrides();
     el.adjustStage.classList.add('hidden');
     el.cameraStage.classList.remove('hidden');
     drawCameraGuide();
   });
+
+  const setPhotoBrushTool = (tool) => {
+    state.photoBrushTool = tool;
+    el.btnPhotoCutBrush?.classList.toggle('active', tool === 'cut');
+    el.btnPhotoRestoreBrush?.classList.toggle('active', tool === 'restore');
+  };
+  el.btnPhotoCutBrush?.addEventListener('click', () => setPhotoBrushTool('cut'));
+  el.btnPhotoRestoreBrush?.addEventListener('click', () => setPhotoBrushTool('restore'));
+  el.btnPhotoUndo?.addEventListener('click', undoPhotoEdit);
+  el.btnPhotoResetEdits?.addEventListener('click', () => {
+    resetPhotoManualOverrides();
+    applyPhotoManualOverrides();
+    renderPhotoMaskView();
+    updatePreview();
+  });
+  el.sliderPhotoBrushSize?.addEventListener('input', (e) => {
+    state.photoBrushSize = Number(e.target.value);
+    if (el.valPhotoBrushSize) el.valPhotoBrushSize.textContent = String(state.photoBrushSize);
+  });
+
+  const pCanvas = el.photoMaskCanvas;
+  pCanvas.addEventListener('pointerdown', (e) => {
+    if (!state.sourceCanvas) return;
+    const pt = canvasEventToNorm(pCanvas, e.clientX, e.clientY);
+    pushPhotoUndo();
+    state.isPhotoPainting = true;
+    state.lastPhotoPaintPt = pt;
+    pCanvas.setPointerCapture(e.pointerId);
+    const val = state.photoBrushTool === 'cut' ? 0 : 1;
+    paintMaskBrushAt(state.photoManualOverride, pt.u, pt.v, state.photoBrushSize, val);
+    applyPhotoManualOverrides();
+    renderPhotoMaskView();
+    updatePreview();
+  });
+  pCanvas.addEventListener('pointermove', (e) => {
+    if (!state.isPhotoPainting || !state.sourceCanvas) return;
+    const pt = canvasEventToNorm(pCanvas, e.clientX, e.clientY);
+    const val = state.photoBrushTool === 'cut' ? 0 : 1;
+    paintMaskSegment(state.photoManualOverride, state.lastPhotoPaintPt, pt, state.photoBrushSize, val);
+    state.lastPhotoPaintPt = pt;
+    applyPhotoManualOverrides();
+    renderPhotoMaskView();
+    updatePreview();
+  });
+  const endPhotoPaint = () => {
+    state.isPhotoPainting = false;
+    state.lastPhotoPaintPt = null;
+  };
+  pCanvas.addEventListener('pointerup', endPhotoPaint);
+  pCanvas.addEventListener('pointercancel', endPhotoPaint);
 
   const qCanvas = el.quadCanvas;
   qCanvas.addEventListener('pointerdown', (e) => {
@@ -932,7 +1046,7 @@ function bindEvents() {
     state.lastDrawPt = pt;
     dCanvas.setPointerCapture(e.pointerId);
     const val = state.drawTool === 'cut' ? 0 : 1;
-    paintBrushAt(pt.u, pt.v, val);
+    paintMaskBrushAt(state.drawDomainMask, pt.u, pt.v, state.brushSize, val);
     renderDrawView();
     updatePreview();
   });
@@ -941,7 +1055,7 @@ function bindEvents() {
     if (!state.isDrawing || state.drawTool === 'poly') return;
     const pt = canvasEventToNorm(dCanvas, e.clientX, e.clientY);
     const val = state.drawTool === 'cut' ? 0 : 1;
-    paintLineSegment(state.lastDrawPt, pt, val);
+    paintMaskSegment(state.drawDomainMask, state.lastDrawPt, pt, state.brushSize, val);
     state.lastDrawPt = pt;
     renderDrawView();
     updatePreview();
@@ -984,6 +1098,7 @@ function bindEvents() {
       btn.classList.add('active');
       state.themeKey = btn.dataset.theme;
       if (state.inputMode === 'draw') renderDrawView();
+      else if (state.sourceCanvas) renderPhotoMaskView();
       updatePreview();
     });
   });
