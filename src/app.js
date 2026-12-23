@@ -122,15 +122,15 @@ function init() {
 function updateInferStatusHint() {
   if (!el.inferDetectedHint) return;
   const labels = {
-    'hatch-keep': '塗黑／斜線＝保留（留白處剪除）',
-    'hatch-cut': '塗黑／斜線＝剪除（留白處保留）',
+    'hatch-keep': '草圖負片（塗黑／斜線＝保留，留白剪除）',
+    'hatch-cut': '正片模式（塗黑／斜線＝剪除，留白保留）',
     auto: '純線稿（封閉線與邊角自動剪除）',
   };
   const label = labels[state.resolvedInferMode] || '自動判讀中';
   el.inferDetectedHint.textContent =
     state.inferMode === 'smart'
       ? `🤖 智慧判斷目前採：${label}`
-      : `📌 目前固定模式：${label}`;
+      : `📌 目前模式：${label}`;
 }
 
 function registerServiceWorker() {
@@ -207,20 +207,6 @@ function switchInputMode(mode) {
     drawCameraGuide();
   }
   updatePreview();
-}
-
-function updateInferStatusHint() {
-  if (!el.inferDetectedHint) return;
-  const labels = {
-    'hatch-keep': '塗黑／斜線＝保留（留白處剪除）',
-    'hatch-cut': '塗黑／斜線＝剪除（留白處保留）',
-    auto: '純線稿（封閉線與邊角自動剪除）',
-  };
-  const label = labels[state.resolvedInferMode] || '自動判讀中';
-  el.inferDetectedHint.textContent =
-    state.inferMode === 'smart'
-      ? `🤖 智慧判斷目前採：${label}`
-      : `📌 目前固定模式：${label}`;
 }
 
 function getActiveDomainMask() {
@@ -503,20 +489,6 @@ function runPhotoInference() {
   updatePreview();
 }
 
-function updateInferStatusHint() {
-  if (!el.inferDetectedHint) return;
-  const labels = {
-    'hatch-keep': '塗黑／斜線＝保留（留白處剪除）',
-    'hatch-cut': '塗黑／斜線＝剪除（留白處保留）',
-    auto: '純線稿（封閉線與邊角自動剪除）',
-  };
-  const label = labels[state.resolvedInferMode] || '自動判讀中';
-  el.inferDetectedHint.textContent =
-    state.inferMode === 'smart'
-      ? `🤖 智慧判斷目前採：${label}`
-      : `📌 目前固定模式：${label}`;
-}
-
 /* ==================== Virtual Draw Mode ==================== */
 
 function pushDrawUndo() {
@@ -531,20 +503,6 @@ function undoDraw() {
   state.drawDomainMask = state.drawUndoStack.pop();
   renderDrawView();
   updatePreview();
-}
-
-function updateInferStatusHint() {
-  if (!el.inferDetectedHint) return;
-  const labels = {
-    'hatch-keep': '塗黑／斜線＝保留（留白處剪除）',
-    'hatch-cut': '塗黑／斜線＝剪除（留白處保留）',
-    auto: '純線稿（封閉線與邊角自動剪除）',
-  };
-  const label = labels[state.resolvedInferMode] || '自動判讀中';
-  el.inferDetectedHint.textContent =
-    state.inferMode === 'smart'
-      ? `🤖 智慧判斷目前採：${label}`
-      : `📌 目前固定模式：${label}`;
 }
 
 function paintBrushAt(u, v, value) {
@@ -596,20 +554,6 @@ function applyPolygonCut(points) {
   state.polyPoints = [];
   renderDrawView();
   updatePreview();
-}
-
-function updateInferStatusHint() {
-  if (!el.inferDetectedHint) return;
-  const labels = {
-    'hatch-keep': '塗黑／斜線＝保留（留白處剪除）',
-    'hatch-cut': '塗黑／斜線＝剪除（留白處保留）',
-    auto: '純線稿（封閉線與邊角自動剪除）',
-  };
-  const label = labels[state.resolvedInferMode] || '自動判讀中';
-  el.inferDetectedHint.textContent =
-    state.inferMode === 'smart'
-      ? `🤖 智慧判斷目前採：${label}`
-      : `📌 目前固定模式：${label}`;
 }
 
 function pointInPolygon(x, y, poly) {
@@ -937,7 +881,7 @@ function bindEvents() {
     });
   });
 
-  el.btnFlipKeepCut.addEventListener('click', () => {
+  el.btnFlipKeepCut?.addEventListener('click', () => {
     const cur = state.inferMode === 'smart' ? state.resolvedInferMode : state.inferMode;
     const next = cur === 'hatch-keep' ? 'hatch-cut' : 'hatch-keep';
     state.inferMode = next;

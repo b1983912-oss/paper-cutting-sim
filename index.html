@@ -9,7 +9,7 @@
   <title>視覺藝術｜線上剪紙模擬與斷裂檢測工坊</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261223b" />
 </head>
 <body>
   <header class="app-header">
@@ -123,18 +123,18 @@
                 <input type="radio" name="inferMode" value="smart" checked /> ✨ 智慧自動判讀
               </label>
               <label class="radio-chip">
-                <input type="radio" name="inferMode" value="hatch-keep" /> 🖍️ 塗黑／斜線＝保留
+                <input type="radio" name="inferMode" value="hatch-keep" /> 🌓 草圖負片（塗黑／斜線＝保留）
               </label>
               <label class="radio-chip">
-                <input type="radio" name="inferMode" value="hatch-cut" /> ✂️ 塗黑／斜線＝剪除
+                <input type="radio" name="inferMode" value="hatch-cut" /> ✂️ 正片模式（塗黑／斜線＝剪除）
               </label>
               <label class="radio-chip">
                 <input type="radio" name="inferMode" value="auto" /> 🖊️ 純線稿（封閉線剪除）
               </label>
             </div>
             <div class="infer-status-row">
-              <span id="inferDetectedHint" class="infer-hint">🤖 自動偵測草圖畫法（支援潦草斜線填色）</span>
-              <button id="btnFlipKeepCut" type="button" class="btn btn-secondary btn-sm">🔄 保留／剪除對調</button>
+              <span id="inferDetectedHint" class="infer-hint">🤖 自動偵測草圖畫法（支援潦草斜線與負片轉換）</span>
+              <button id="btnFlipKeepCut" type="button" class="btn btn-secondary btn-sm">🌓 草圖負片切換（保留／剪除對調）</button>
             </div>
           </div>
         </div>
@@ -215,6 +215,6 @@
     <p>© 2026 Chen, Zhi-Xian｜歡迎教育用途免費分享使用</p>
   </footer>
 
-  <script type="module" src="./src/app.js"></script>
+  <script type="module" src="./src/app.js?v=20261223b"></script>
 </body>
 </html>
