@@ -9,7 +9,7 @@
   <title>視覺藝術｜線上剪紙模擬與斷裂檢測工坊</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=20261223c" />
+  <link rel="stylesheet" href="./styles.css?v=20261223d" />
 </head>
 <body>
   <header class="app-header">
@@ -63,8 +63,8 @@
               <div class="placeholder-actions">
                 <button id="btnStartCamera" class="btn btn-primary btn-lg">📷 開啟平板相機</button>
                 <label class="btn btn-secondary btn-lg file-btn">
-                  🖼️ 從相機／相簿選圖
-                  <input id="fileInput" type="file" accept="image/*" capture="environment" hidden />
+                  🖼️ 從相簿／系統選圖
+                  <input id="fileInput" type="file" accept="image/*" hidden />
                 </label>
               </div>
             </div>
@@ -74,7 +74,7 @@
             <button id="btnCapture" class="btn btn-primary btn-lg">📸 拍下草圖</button>
             <label class="btn btn-secondary file-btn">
               🖼️ 改選相簿照片
-              <input id="fileInputLive" type="file" accept="image/*" capture="environment" hidden />
+              <input id="fileInputLive" type="file" accept="image/*" hidden />
             </label>
             <button id="btnStopCamera" class="btn btn-ghost">關閉鏡頭</button>
           </div>
@@ -231,6 +231,6 @@
     <p>© 2026 Chen, Zhi-Xian｜歡迎教育用途免費分享使用</p>
   </footer>
 
-  <script type="module" src="./src/app.js?v=20261223c"></script>
+  <script type="module" src="./src/app.js?v=20261223d"></script>
 </body>
 </html>
