@@ -131,3 +131,170 @@ test('SVG exporter traces valid closed contours and fold axes', () => {
   assert.ok(svg.includes('fill-rule="evenodd"'));
   assert.ok(svg.includes('<line'));
 });
+
+function createShadedPaperBuffer(width, height, drawFn) {
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const u = x / (width - 1);
+      const v = y / (height - 1);
+      // Realistic uneven paper lighting (brighter top-left, slightly shadowed bottom-right)
+      const paperBase = Math.round(240 - 38 * u - 20 * v);
+      const strokeDark = drawFn(u, v, x, y);
+      const lum = Math.max(20, paperBase - strokeDark);
+      const p4 = (y * width + x) * 4;
+      rgba[p4] = lum;
+      rgba[p4 + 1] = lum;
+      rgba[p4 + 2] = lum;
+      rgba[p4 + 3] = 255;
+    }
+  }
+  return rgba;
+}
+
+test('Smart & hatch-keep modes consolidate loose diagonal hatching as kept paper despite uneven lighting', () => {
+  const W = 200;
+  const H = 200;
+  // Draw an E-like motif along left spine (fold2) with outlines and loose diagonal hatching (8px spacing)
+  const srcRgba = createShadedPaperBuffer(W, H, (u, v, x, y) => {
+    const inSpineBar = u >= 0 && u <= 0.16 && v >= 0.15 && v <= 0.85;
+    const inTopArm = u >= 0 && u <= 0.50 && v >= 0.15 && v <= 0.30;
+    const inMidArm = u >= 0 && u <= 0.45 && v >= 0.43 && v <= 0.57;
+    const inBotArm = u >= 0 && u <= 0.50 && v >= 0.70 && v <= 0.85;
+    const inShape = inSpineBar || inTopArm || inMidArm || inBotArm;
+    if (!inShape) return 0;
+
+    // Outline border (~2px)
+    const onBorder =
+      (inTopArm && (v <= 0.165 || v >= 0.285 || u >= 0.485)) ||
+      (inMidArm && (v <= 0.445 || v >= 0.555 || u >= 0.435)) ||
+      (inBotArm && (v <= 0.715 || v >= 0.835 || u >= 0.485)) ||
+      (inSpineBar && u <= 0.025);
+    if (onBorder) return 110;
+
+    // Loose diagonal hatching every 8px inside the E shape
+    if ((x + y) % 8 <= 1) return 85;
+    return 0;
+  });
+
+  const quad = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+  const warped = warpPerspectiveRgba(srcRgba, W, H, quad, DOMAIN_SIZE);
+  const res = inferCutMaskFromWarpedImage(warped, DOMAIN_SIZE, 'fold2', {
+    inferMode: 'smart',
+    sensitivity: 18,
+  });
+
+  assert.equal(res.resolvedMode, 'hatch-keep', 'Should auto-detect loose spine-anchored hatching as hatch-keep');
+
+  // Inside top arm between hatch strokes (u=0.30, v=0.22) must be consolidated as KEPT (1)
+  const tx = Math.round(0.30 * (DOMAIN_SIZE - 1));
+  const ty = Math.round(0.22 * (DOMAIN_SIZE - 1));
+  assert.equal(res.domainMask[ty * DOMAIN_SIZE + tx], 1, 'Hatched arm interior should be kept');
+
+  // Unhatched bay between top and mid arm (u=0.32, v=0.36) must be CUT (0)
+  const bx = Math.round(0.32 * (DOMAIN_SIZE - 1));
+  const by = Math.round(0.36 * (DOMAIN_SIZE - 1));
+  assert.equal(res.domainMask[by * DOMAIN_SIZE + bx], 0, 'Unhatched bay should be cut away');
+
+  // Unhatched outer background (u=0.80, v=0.50) must be CUT (0)
+  const ox = Math.round(0.80 * (DOMAIN_SIZE - 1));
+  const oy = Math.round(0.50 * (DOMAIN_SIZE - 1));
+  assert.equal(res.domainMask[oy * DOMAIN_SIZE + ox], 0, 'Blank outer area should be cut away');
+
+  const unfolded = unfoldAndDetectFractures('fold2', res.domainMask, DOMAIN_SIZE, UNFOLD_SIZE);
+  assert.equal(unfolded.status, 'intact', 'Mirrored E motif across fold2 should remain 1 intact piece');
+});
+
+test('Smart & hatch-cut modes consolidate loose hatching used as cutout marks on open edge', () => {
+  const W = 200;
+  const H = 200;
+  // Leave spine & main body clean, hatch a notch on the right open edge (u in [0.65, 0.96], v in [0.30, 0.70])
+  const srcRgba = createShadedPaperBuffer(W, H, (u, v, x, y) => {
+    const inNotch = u >= 0.65 && u <= 0.96 && v >= 0.30 && v <= 0.70;
+    if (!inNotch) return 0;
+    const onBorder = u <= 0.665 || v <= 0.315 || v >= 0.685;
+    if (onBorder) return 110;
+    if ((x + y) % 8 <= 1) return 85;
+    return 0;
+  });
+
+  const quad = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+  const warped = warpPerspectiveRgba(srcRgba, W, H, quad, DOMAIN_SIZE);
+  const res = inferCutMaskFromWarpedImage(warped, DOMAIN_SIZE, 'fold2', {
+    inferMode: 'smart',
+    sensitivity: 18,
+  });
+
+  assert.equal(res.resolvedMode, 'hatch-cut', 'Unhatched spine + hatched open-edge notch should resolve to hatch-cut');
+
+  // Inside hatched notch (u=0.80, v=0.50) must be CUT (0), not zebra stripes
+  const nx = Math.round(0.80 * (DOMAIN_SIZE - 1));
+  const ny = Math.round(0.50 * (DOMAIN_SIZE - 1));
+  assert.equal(res.domainMask[ny * DOMAIN_SIZE + nx], 0, 'Hatched cutout region should be cleanly removed');
+
+  // Main unhatched spine body (u=0.20, v=0.50) must be KEPT (1)
+  const kx = Math.round(0.20 * (DOMAIN_SIZE - 1));
+  const ky = Math.round(0.50 * (DOMAIN_SIZE - 1));
+  assert.equal(res.domainMask[ky * DOMAIN_SIZE + kx], 1, 'Main unhatched spine paper should be kept');
+});
+
+test('Hatch-keep preserves enclosed unhatched interior cutouts (square window & narrow wedge)', () => {
+  const W = 220;
+  const H = 220;
+  // Build a hatched sheet on fold2 containing:
+  // 1) An enclosed square cutout window: u in [0.18, 0.36], v in [0.25, 0.43]
+  // 2) A narrow tall enclosed cutout wedge: u in [0.60, 0.67], v in [0.48, 0.80]
+  const srcRgba = createShadedPaperBuffer(W, H, (u, v, x, y) => {
+    const inPaperFrame = u >= 0 && u <= 0.85 && v >= 0.10 && v <= 0.90;
+    const inSquareHole = u >= 0.18 && u <= 0.36 && v >= 0.25 && v <= 0.43;
+    const inNarrowHole = u >= 0.60 && u <= 0.67 && v >= 0.48 && v <= 0.80;
+    if (!inPaperFrame || inSquareHole || inNarrowHole) return 0;
+
+    // Outlines around paper frame & both interior holes
+    const onHoleEdge =
+      (u >= 0.165 && u <= 0.375 && v >= 0.235 && v <= 0.445 && (u <= 0.18 || u >= 0.36 || v <= 0.25 || v >= 0.43)) ||
+      (u >= 0.585 && u <= 0.685 && v >= 0.465 && v <= 0.815 && (u <= 0.60 || u >= 0.67 || v <= 0.48 || v >= 0.80));
+    if (onHoleEdge) return 110;
+
+    // Loose diagonal hatching everywhere inside kept frame
+    if ((x + y) % 9 <= 1) return 85;
+    return 0;
+  });
+
+  const quad = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+  const warped = warpPerspectiveRgba(srcRgba, W, H, quad, DOMAIN_SIZE);
+  const res = inferCutMaskFromWarpedImage(warped, DOMAIN_SIZE, 'fold2', {
+    inferMode: 'hatch-keep',
+    sensitivity: 18,
+  });
+
+  // Hatched area (u=0.48, v=0.35) must be KEPT (1)
+  const hx = Math.round(0.48 * (DOMAIN_SIZE - 1));
+  const hy = Math.round(0.35 * (DOMAIN_SIZE - 1));
+  assert.equal(res.domainMask[hy * DOMAIN_SIZE + hx], 1, 'Hatched area around cutouts should stay kept');
+
+  // Square hole center (u=0.27, v=0.34) must be CUT (0)
+  const sx = Math.round(0.27 * (DOMAIN_SIZE - 1));
+  const sy = Math.round(0.34 * (DOMAIN_SIZE - 1));
+  assert.equal(res.domainMask[sy * DOMAIN_SIZE + sx], 0, 'Enclosed square cutout should remain cut');
+
+  // Narrow tall wedge center (u=0.635, v=0.64) must be CUT (0)
+  const wx = Math.round(0.635 * (DOMAIN_SIZE - 1));
+  const wy = Math.round(0.64 * (DOMAIN_SIZE - 1));
+  assert.equal(res.domainMask[wy * DOMAIN_SIZE + wx], 0, 'Enclosed narrow wedge cutout should remain cut');
+});

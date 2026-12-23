@@ -112,16 +112,16 @@ export function renderDomainCanvas(canvas, foldId, domainMask, domainSize, optio
 
       const kept = domainMask[idx] === 1;
       if (enhancedRgba) {
-        // Photo mode: blend kept paper cleanly, tint detected cut areas red
+        // Photo mode: blend kept paper cleanly, tint detected cut areas red while keeping pencil lines faintly visible
         const lum = enhancedRgba[p4];
         if (kept) {
-          data[p4] = Math.round(lum * 0.35 + 255 * 0.65);
-          data[p4 + 1] = Math.round(lum * 0.35 + 250 * 0.65);
-          data[p4 + 2] = Math.round(lum * 0.35 + 242 * 0.65);
+          data[p4] = Math.round(lum * 0.40 + 255 * 0.60);
+          data[p4 + 1] = Math.round(lum * 0.40 + 250 * 0.60);
+          data[p4 + 2] = Math.round(lum * 0.40 + 242 * 0.60);
         } else {
-          data[p4] = 239;
-          data[p4 + 1] = 68;
-          data[p4 + 2] = 68;
+          data[p4] = Math.round(lum * 0.28 + 239 * 0.72);
+          data[p4 + 1] = Math.round(lum * 0.28 + 68 * 0.72);
+          data[p4 + 2] = Math.round(lum * 0.28 + 68 * 0.72);
         }
         data[p4 + 3] = 255;
       } else {

@@ -109,22 +109,32 @@
             </label>
             <label class="slider-row">
               <span>對比強化</span>
-              <input id="sliderContrast" type="range" min="70" max="240" value="130" />
+              <input id="sliderContrast" type="range" min="70" max="240" value="125" />
               <output id="valContrast">1.3</output>
             </label>
             <label class="slider-row">
               <span>鉛筆靈敏度</span>
-              <input id="sliderSensitivity" type="range" min="4" max="32" value="13" />
-              <output id="valSensitivity">13</output>
+              <input id="sliderSensitivity" type="range" min="4" max="32" value="18" />
+              <output id="valSensitivity">18</output>
             </label>
             <div class="infer-mode-row">
               <span>判讀方式：</span>
               <label class="radio-chip">
-                <input type="radio" name="inferMode" value="auto" checked /> 自動推測（含封閉線與邊角）
+                <input type="radio" name="inferMode" value="smart" checked /> ✨ 智慧自動判讀
               </label>
               <label class="radio-chip">
-                <input type="radio" name="inferMode" value="shaded" /> 僅塗黑處剪掉
+                <input type="radio" name="inferMode" value="hatch-keep" /> 🖍️ 塗黑／斜線＝保留
               </label>
+              <label class="radio-chip">
+                <input type="radio" name="inferMode" value="hatch-cut" /> ✂️ 塗黑／斜線＝剪除
+              </label>
+              <label class="radio-chip">
+                <input type="radio" name="inferMode" value="auto" /> 🖊️ 純線稿（封閉線剪除）
+              </label>
+            </div>
+            <div class="infer-status-row">
+              <span id="inferDetectedHint" class="infer-hint">🤖 自動偵測草圖畫法（支援潦草斜線填色）</span>
+              <button id="btnFlipKeepCut" type="button" class="btn btn-secondary btn-sm">🔄 保留／剪除對調</button>
             </div>
           </div>
         </div>
