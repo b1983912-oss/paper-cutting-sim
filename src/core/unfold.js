@@ -182,3 +182,77 @@ export function createCleanDomainMask(foldId, domainSize = 240) {
 export function createEmptyDomainMask(domainSize = 240) {
   return new Uint8Array(domainSize * domainSize);
 }
+
+/**
+ * Unfolds a warped RGBA photo directly across all symmetry axes using bilinear
+ * sampling, preserving fine pencil lines and intricate textures without binary
+ * cut-region thresholding.
+ *
+ * @param {string} foldId
+ * @param {Uint8ClampedArray} warpedRgba - length domainSize * domainSize * 4
+ * @param {number} domainSize
+ * @param {number} outSize
+ * @param {object} options
+ * @returns {{ outSize: number, foldId: string, rgba: Uint8ClampedArray }}
+ */
+export function unfoldWarpedPhotoRgba(foldId, warpedRgba, domainSize, outSize = 520, options = {}) {
+  const preset = FOLD_PRESETS[foldId];
+  if (!preset) {
+    throw new Error(`Unknown fold preset: ${foldId}`);
+  }
+
+  const {
+    brightness = 0,
+    contrast = 1.15,
+    bgRgb = [245, 240, 232],
+  } = options;
+
+  const rgba = new Uint8ClampedArray(outSize * outSize * 4);
+  const invHalf = 2 / (outSize - 1);
+  const domMax = domainSize - 1;
+  const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+  for (let y = 0; y < outSize; y++) {
+    const ny = y * invHalf - 1;
+    const rowOff = y * outSize;
+    for (let x = 0; x < outSize; x++) {
+      const nx = x * invHalf - 1;
+      const p4 = (rowOff + x) * 4;
+      const mapped = mapUnfoldedToDomain(foldId, nx, ny);
+      if (!mapped) {
+        rgba[p4] = bgRgb[0];
+        rgba[p4 + 1] = bgRgb[1];
+        rgba[p4 + 2] = bgRgb[2];
+        rgba[p4 + 3] = 255;
+        continue;
+      }
+
+      const sx = Math.min(domMax - 0.0001, Math.max(0, mapped.u * domMax));
+      const sy = Math.min(domMax - 0.0001, Math.max(0, mapped.v * domMax));
+      const x0 = Math.floor(sx);
+      const y0 = Math.floor(sy);
+      const fx = sx - x0;
+      const fy = sy - y0;
+      const w00 = (1 - fx) * (1 - fy);
+      const w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy;
+      const w11 = fx * fy;
+
+      const i00 = (y0 * domainSize + x0) * 4;
+      const i10 = i00 + 4;
+      const i01 = i00 + domainSize * 4;
+      const i11 = i01 + 4;
+
+      const r = warpedRgba[i00] * w00 + warpedRgba[i10] * w10 + warpedRgba[i01] * w01 + warpedRgba[i11] * w11;
+      const g = warpedRgba[i00 + 1] * w00 + warpedRgba[i10 + 1] * w10 + warpedRgba[i01 + 1] * w01 + warpedRgba[i11 + 1] * w11;
+      const b = warpedRgba[i00 + 2] * w00 + warpedRgba[i10 + 2] * w10 + warpedRgba[i01 + 2] * w01 + warpedRgba[i11 + 2] * w11;
+
+      rgba[p4] = clamp255((r + brightness - 128) * contrast + 128);
+      rgba[p4 + 1] = clamp255((g + brightness - 128) * contrast + 128);
+      rgba[p4 + 2] = clamp255((b + brightness - 128) * contrast + 128);
+      rgba[p4 + 3] = 255;
+    }
+  }
+
+  return { outSize, foldId, rgba };
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'paper-cutting-sim-v7';
+const CACHE_NAME = 'paper-cutting-sim-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -28,9 +28,15 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first with offline cache fallback so updates on GitHub Pages apply immediately
+// Network-first with offline cache fallback; bypass range/video requests for Safari & streaming
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  if (
+    event.request.method !== 'GET' ||
+    event.request.headers.has('range') ||
+    event.request.url.endsWith('.mp4')
+  ) {
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then((response) => {

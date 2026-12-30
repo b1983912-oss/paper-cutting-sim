@@ -1,5 +1,11 @@
 import { FOLD_PRESETS } from './folds.js';
-import { PAPER_THEMES, renderDomainCanvas, renderUnfoldedCanvas } from './render.js';
+import {
+  PAPER_THEMES,
+  renderDomainCanvas,
+  renderUnfoldedCanvas,
+  renderDirectDomainCanvas,
+  renderDirectUnfoldedCanvas,
+} from './render.js';
 
 /**
  * Extracts closed boundary polygons from a binary mask using exact pixel-grid edge tracing
@@ -263,6 +269,69 @@ export function buildComparisonCanvas(foldId, domainMask, domainSize, analysis, 
   ctx.fillText('② 展開預覽（橘色虛線框＝會斷裂掉落塊）', 710, 158);
 
   // Arrow between panels
+  ctx.fillStyle = '#9ca3af';
+  ctx.font = 'bold 42px system-ui, sans-serif';
+  ctx.fillText('➔', 618, 430);
+
+  return card;
+}
+
+/**
+ * Generates a side-by-side comparison PNG for direct photo unfolding mode (no binary cut inference).
+ */
+export function buildDirectComparisonCanvas(foldId, warpedRgba, domainSize, directResult, options = {}) {
+  const { brightness = 0, contrast = 1.15, showFoldAxes = true } = options;
+  const preset = FOLD_PRESETS[foldId];
+  const card = document.createElement('canvas');
+  card.width = 1280;
+  card.height = 720;
+  const ctx = card.getContext('2d');
+
+  ctx.fillStyle = '#faf7f2';
+  ctx.fillRect(0, 0, card.width, card.height);
+
+  ctx.fillStyle = '#1f2937';
+  ctx.font = 'bold 28px system-ui, "Noto Sans TC", sans-serif';
+  ctx.fillText(`線上剪紙原圖展開對照｜${preset?.name || foldId}`, 44, 56);
+
+  ctx.fillStyle = '#1d4ed8';
+  ctx.beginPath();
+  ctx.roundRect(44, 74, 460, 38, 19);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px system-ui, "Noto Sans TC", sans-serif';
+  ctx.fillText('🖼️ 原圖直接對稱展開（保留精細草圖筆觸）', 64, 99);
+
+  const leftC = document.createElement('canvas');
+  leftC.width = 520;
+  leftC.height = 520;
+  renderDirectDomainCanvas(leftC, foldId, warpedRgba, domainSize, {
+    brightness,
+    contrast,
+    showGuides: true,
+  });
+
+  const rightC = document.createElement('canvas');
+  rightC.width = 520;
+  rightC.height = 520;
+  renderDirectUnfoldedCanvas(rightC, directResult, { showFoldAxes });
+
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#e5e7eb';
+  ctx.lineWidth = 2;
+  ctx.fillRect(44, 134, 540, 550);
+  ctx.strokeRect(44, 134, 540, 550);
+  ctx.fillRect(696, 134, 540, 550);
+  ctx.strokeRect(696, 134, 540, 550);
+
+  ctx.drawImage(leftC, 54, 166);
+  ctx.drawImage(rightC, 706, 166);
+
+  ctx.fillStyle = '#374151';
+  ctx.font = 'bold 18px system-ui, "Noto Sans TC", sans-serif';
+  ctx.fillText('① 透視對齊後單側草圖原圖', 58, 158);
+  ctx.fillText('② 依摺法對稱展開拼合預覽', 710, 158);
+
   ctx.fillStyle = '#9ca3af';
   ctx.font = 'bold 42px system-ui, sans-serif';
   ctx.fillText('➔', 618, 430);

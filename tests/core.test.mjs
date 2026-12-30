@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FOLD_PRESETS, isInsideDomain, mapUnfoldedToDomain } from '../src/core/folds.js';
-import { createCleanDomainMask, createEmptyDomainMask, unfoldAndDetectFractures } from '../src/core/unfold.js';
+import {
+  createCleanDomainMask,
+  createEmptyDomainMask,
+  unfoldAndDetectFractures,
+  unfoldWarpedPhotoRgba,
+} from '../src/core/unfold.js';
 import { computeBrushRadius, stampBrushDab, paintBrushStrokeSegment } from '../src/core/brush.js';
 import { warpPerspectiveRgba, inferCutMaskFromWarpedImage } from '../src/core/vision.js';
 import { traceBinaryContours, buildUnfoldedSvg } from '../src/core/export.js';
@@ -329,4 +334,45 @@ test('Hatch-keep preserves enclosed unhatched interior cutouts (square window & 
   const wx = Math.round(0.635 * (DOMAIN_SIZE - 1));
   const wy = Math.round(0.64 * (DOMAIN_SIZE - 1));
   assert.equal(res.domainMask[wy * DOMAIN_SIZE + wx], 0, 'Enclosed narrow wedge cutout should remain cut');
+});
+
+test('Direct photo unfolding preserves fine line pixels symmetrically across fold8 sectors', () => {
+  const D = 100;
+  const OUT = 120;
+  const warped = new Uint8ClampedArray(D * D * 4);
+  for (let i = 0; i < D * D; i++) {
+    warped[i * 4] = 245;
+    warped[i * 4 + 1] = 242;
+    warped[i * 4 + 2] = 236;
+    warped[i * 4 + 3] = 255;
+  }
+  // Draw a fine dark 1-2px dot/stroke inside fold8 domain at r=0.5, mid-angle (22.5 deg)
+  const aMid = FOLD_PRESETS.fold8.sectorAngle * 0.5;
+  const uDot = 0.06 + 0.5 * 0.86 * Math.cos(aMid);
+  const vDot = 0.94 - 0.5 * 0.86 * Math.sin(aMid);
+  const gx = Math.round(uDot * (D - 1));
+  const gy = Math.round(vDot * (D - 1));
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const idx = ((gy + dy) * D + (gx + dx)) * 4;
+      warped[idx] = 30;
+      warped[idx + 1] = 30;
+      warped[idx + 2] = 30;
+    }
+  }
+
+  const res = unfoldWarpedPhotoRgba('fold8', warped, D, OUT, { brightness: 0, contrast: 1.0 });
+  assert.equal(res.outSize, OUT);
+  // Check two mirrored/rotated symmetric positions in the unfolded canvas (22.5 deg and 112.5 deg)
+  const checkAtAngle = (deg) => {
+    const rad = (deg * Math.PI) / 180;
+    const nx = 0.5 * Math.cos(rad);
+    const ny = -0.5 * Math.sin(rad);
+    const px = Math.round(((nx + 1) / 2) * (OUT - 1));
+    const py = Math.round(((ny + 1) / 2) * (OUT - 1));
+    return res.rgba[(py * OUT + px) * 4];
+  };
+  assert.ok(checkAtAngle(22.5) < 90, 'Fine stroke should appear dark in sector 0');
+  assert.ok(checkAtAngle(112.5) < 90, 'Fine stroke should mirror cleanly into symmetric sector 2');
+  assert.ok(checkAtAngle(0) > 200, 'Paper background between strokes should stay bright');
 });

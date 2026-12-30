@@ -1,12 +1,26 @@
 import { FOLD_PRESETS, isInsideDomain, getDomainGuideGeometry } from './core/folds.js';
-import { createCleanDomainMask, createEmptyDomainMask, unfoldAndDetectFractures } from './core/unfold.js';
+import {
+  createCleanDomainMask,
+  createEmptyDomainMask,
+  unfoldAndDetectFractures,
+  unfoldWarpedPhotoRgba,
+} from './core/unfold.js';
 import { computeBrushRadius, stampBrushDab, paintBrushStrokeSegment } from './core/brush.js';
 import { warpPerspectiveRgba, inferCutMaskFromWarpedImage } from './core/vision.js';
-import { PAPER_THEMES, drawDomainGuides, renderDomainCanvas, renderUnfoldedCanvas } from './core/render.js';
-import { buildUnfoldedSvg, buildComparisonCanvas } from './core/export.js';
+import {
+  PAPER_THEMES,
+  drawDomainGuides,
+  renderDomainCanvas,
+  renderUnfoldedCanvas,
+  renderDirectDomainCanvas,
+  renderDirectUnfoldedCanvas,
+} from './core/render.js';
+import { buildUnfoldedSvg, buildComparisonCanvas, buildDirectComparisonCanvas } from './core/export.js';
 
 const DOMAIN_SIZE = 220;
 const UNFOLD_SIZE = 340;
+const DIRECT_DOMAIN_SIZE = 340;
+const DIRECT_UNFOLD_SIZE = 520;
 
 const state = {
   inputMode: 'photo', // 'photo' | 'draw'
@@ -26,6 +40,8 @@ const state = {
   inferMode: 'smart',
   resolvedInferMode: 'smart',
   enhancedRgba: null,
+  directWarpedRgba: null,
+  latestDirectResult: null,
   photoBaseDomainMask: createCleanDomainMask('fold8', DOMAIN_SIZE),
   photoManualOverride: new Int8Array(DOMAIN_SIZE * DOMAIN_SIZE).fill(-1),
   photoUndoStack: [],
@@ -83,6 +99,8 @@ const el = {
   btnViewMask: document.getElementById('btnViewMask'),
   quadWrap: document.getElementById('quadWrap'),
   maskSection: document.getElementById('maskSection'),
+  photoTouchupBar: document.getElementById('photoTouchupBar'),
+  photoTouchupSliders: document.getElementById('photoTouchupSliders'),
   maskWrap: document.getElementById('maskWrap'),
   quadCanvas: document.getElementById('quadCanvas'),
   photoMaskCanvas: document.getElementById('photoMaskCanvas'),
@@ -146,6 +164,7 @@ function init() {
 function updateInferStatusHint() {
   if (!el.inferDetectedHint) return;
   const labels = {
+    direct: '原圖直接對稱展開（免判讀，保留所有精細筆觸）',
     'hatch-keep': '草圖負片（塗黑／斜線＝保留，留白剪除）',
     'hatch-cut': '正片模式（塗黑／斜線＝剪除，留白保留）',
     auto: '純線稿（封閉線與邊角自動剪除）',
@@ -496,6 +515,25 @@ function runPhotoInference() {
   const srcCtx = src.getContext('2d', { willReadFrequently: true });
   const srcRgba = srcCtx.getImageData(0, 0, src.width, src.height).data;
 
+  const isDirect = state.inferMode === 'direct';
+  el.photoTouchupBar?.classList.toggle('hidden', isDirect);
+  el.photoTouchupSliders?.classList.toggle('hidden', isDirect);
+
+  if (isDirect) {
+    state.directWarpedRgba = warpPerspectiveRgba(
+      srcRgba,
+      src.width,
+      src.height,
+      state.quadNorm,
+      DIRECT_DOMAIN_SIZE
+    );
+    state.resolvedInferMode = 'direct';
+    updateInferStatusHint();
+    renderPhotoMaskView();
+    updatePreview();
+    return;
+  }
+
   const warped = warpPerspectiveRgba(srcRgba, src.width, src.height, state.quadNorm, DOMAIN_SIZE);
   const { domainMask, enhancedRgba, resolvedMode } = inferCutMaskFromWarpedImage(warped, DOMAIN_SIZE, state.foldId, {
     brightness: state.brightness,
@@ -551,6 +589,14 @@ function applyPhotoManualOverrides() {
 function renderPhotoMaskView() {
   el.photoMaskCanvas.width = 480;
   el.photoMaskCanvas.height = 480;
+  if (state.inferMode === 'direct' && state.directWarpedRgba) {
+    renderDirectDomainCanvas(el.photoMaskCanvas, state.foldId, state.directWarpedRgba, DIRECT_DOMAIN_SIZE, {
+      brightness: state.brightness,
+      contrast: state.contrast,
+      showGuides: true,
+    });
+    return;
+  }
   renderDomainCanvas(el.photoMaskCanvas, state.foldId, state.photoDomainMask, DOMAIN_SIZE, {
     enhancedRgba: state.enhancedRgba,
     showGuides: true,
@@ -726,7 +772,33 @@ function loadSampleSketch(kind, update = true) {
 
 /* ==================== Unfolding & Preview ==================== */
 
+function isDirectPhotoMode() {
+  return state.inputMode === 'photo' && state.inferMode === 'direct' && Boolean(state.directWarpedRgba);
+}
+
 function updatePreview() {
+  if (isDirectPhotoMode()) {
+    const directResult = unfoldWarpedPhotoRgba(
+      state.foldId,
+      state.directWarpedRgba,
+      DIRECT_DOMAIN_SIZE,
+      DIRECT_UNFOLD_SIZE,
+      {
+        brightness: state.brightness,
+        contrast: state.contrast,
+      }
+    );
+    state.latestDirectResult = directResult;
+    renderDirectUnfoldedCanvas(el.unfoldedCanvas, directResult, {
+      showFoldAxes: state.showFoldAxes,
+    });
+    el.statusBanner.className = 'status-banner status-direct';
+    el.statusTitle.textContent = '🖼️ 原圖對稱展開預覽（免判讀模式）';
+    el.statusDetail.textContent =
+      '直接將對齊後的草圖原圖依摺法拼合展開，保留精細筆觸；可搭配「亮度／對比」微調線條清晰度。';
+    return;
+  }
+
   const domainMask = getActiveDomainMask();
   const analysis = unfoldAndDetectFractures(state.foldId, domainMask, DOMAIN_SIZE, UNFOLD_SIZE);
   state.latestAnalysis = analysis;
@@ -770,6 +842,21 @@ function triggerDownload(blobOrUrl, filename) {
 }
 
 function exportUnfoldedPng() {
+  if (isDirectPhotoMode() && state.latestDirectResult) {
+    const out = document.createElement('canvas');
+    out.width = 1024;
+    out.height = 1024;
+    renderDirectUnfoldedCanvas(out, state.latestDirectResult, {
+      showFoldAxes: state.showFoldAxes,
+    });
+    out.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      triggerDownload(url, `剪紙原圖展開預覽-${state.foldId}.png`);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'image/png');
+    return;
+  }
   if (!state.latestAnalysis) return;
   const out = document.createElement('canvas');
   out.width = 1024;
@@ -788,6 +875,26 @@ function exportUnfoldedPng() {
 }
 
 function exportComparisonPng() {
+  if (isDirectPhotoMode() && state.latestDirectResult) {
+    const card = buildDirectComparisonCanvas(
+      state.foldId,
+      state.directWarpedRgba,
+      DIRECT_DOMAIN_SIZE,
+      state.latestDirectResult,
+      {
+        brightness: state.brightness,
+        contrast: state.contrast,
+        showFoldAxes: state.showFoldAxes,
+      }
+    );
+    card.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      triggerDownload(url, `剪紙原圖展開對照-${state.foldId}.png`);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'image/png');
+    return;
+  }
   if (!state.latestAnalysis) return;
   const card = buildComparisonCanvas(
     state.foldId,
@@ -809,6 +916,10 @@ function exportComparisonPng() {
 }
 
 function exportVectorSvg() {
+  if (isDirectPhotoMode()) {
+    alert('「原圖直接展開（免判讀）」未執行剪除輪廓辨識，無法匯出向量切割線；請改用「展開圖 PNG」／「對照 PNG」，或切回智慧／負片判讀模式後再匯出 SVG。');
+    return;
+  }
   if (!state.latestAnalysis) return;
   const svgStr = buildUnfoldedSvg(state.latestAnalysis, {
     themeKey: state.themeKey,
@@ -884,7 +995,7 @@ function bindEvents() {
 
   const pCanvas = el.photoMaskCanvas;
   pCanvas.addEventListener('pointerdown', (e) => {
-    if (!state.sourceCanvas) return;
+    if (!state.sourceCanvas || state.inferMode === 'direct') return;
     const pt = canvasEventToNorm(pCanvas, e.clientX, e.clientY);
     pushPhotoUndo();
     state.isPhotoPainting = true;

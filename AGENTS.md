@@ -29,7 +29,7 @@
 - `src/core/render.js`：摺疊草圖與展開預覽渲染（含斷塊標記與摺痕軸線）
 - `src/core/export.js`：展開圖 PNG、單側／展開對照 PNG 與向量 SVG 匯出
 - `tests/core.test.mjs`：核心演算法單元測試（`node --test`）
-- `tutorials/`：操作說明影片（`.mp4` 由 `.gitignore` 排除不上傳 GitHub）、`線上剪紙模擬-操作說明字幕.srt` 與 `線上剪紙模擬-分鏡與字幕腳本.md`
+- `tutorials/`：操作說明影片（`.mp4` 由 `.gitignore` 排除不上傳 GitHub）、操作說明字幕 `.srt` 與分鏡腳本 `.md`（含網站導覽與六摺摺法教學）
 - `rdq/RDQ-spec-paper-cutting-sim-20261222.md`：已確認之 RDQ 需求規格卡（`status: confirmed`）
 
 ## 同步層級（本專案已建置 L1 ＋ L2 ＋ L3）

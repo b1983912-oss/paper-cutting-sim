@@ -9,7 +9,7 @@
   <title>視覺藝術｜線上剪紙模擬與斷裂檢測工坊</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=20261230a" />
+  <link rel="stylesheet" href="./styles.css?v=20261230d" />
 </head>
 <body>
   <header class="app-header">
@@ -33,6 +33,7 @@
     <span class="step-pill">① 選擇摺法</span>
     <div id="foldSelector" class="fold-pills"></div>
     <span id="foldDesc" class="fold-desc"></span>
+    <a id="btnFold6Tutorial" class="btn btn-secondary btn-sm tutorial-btn" href="https://youtu.be/L7F_PRwxZ2A" target="_blank" rel="noopener noreferrer">🎬 六摺摺法教學影片（YouTube）</a>
   </section>
 
   <main class="workspace">
@@ -92,7 +93,7 @@
           </div>
 
           <div id="maskSection" class="hidden">
-            <div class="toolbar wrap" style="margin-top:0;margin-bottom:8px;">
+            <div id="photoTouchupBar" class="toolbar wrap" style="margin-top:0;margin-bottom:8px;">
               <button id="btnPhotoCutBrush" type="button" class="btn btn-tool">✂️ 剪除筆刷</button>
               <button id="btnPhotoRestoreBrush" type="button" class="btn btn-tool active">🩹 修補紙張</button>
               <button id="btnPhotoUndo" type="button" class="btn btn-secondary">↶ 復原</button>
@@ -101,7 +102,7 @@
             <div id="maskWrap" class="viewport-wrap touch-none">
               <canvas id="photoMaskCanvas"></canvas>
             </div>
-            <div class="sliders-box compact">
+            <div id="photoTouchupSliders" class="sliders-box compact">
               <label class="slider-row">
                 <span>手修筆刷</span>
                 <input id="sliderPhotoBrushSize" type="range" min="4" max="38" value="14" />
@@ -137,6 +138,9 @@
               <span>判讀方式：</span>
               <label class="radio-chip">
                 <input type="radio" name="inferMode" value="smart" checked /> ✨ 智慧自動判讀
+              </label>
+              <label class="radio-chip">
+                <input type="radio" name="inferMode" value="direct" /> 🖼️ 原圖直接展開（免判讀・精細草圖適用）
               </label>
               <label class="radio-chip">
                 <input type="radio" name="inferMode" value="hatch-keep" /> 🌓 草圖負片（塗黑／斜線＝保留）
@@ -242,6 +246,6 @@
     <p>© 2026 Chen, Zhi-Xian｜歡迎教育用途免費分享使用</p>
   </footer>
 
-  <script type="module" src="./src/app.js?v=20261230a"></script>
+  <script type="module" src="./src/app.js?v=20261230d"></script>
 </body>
 </html>

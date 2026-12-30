@@ -155,6 +155,79 @@ export function renderDomainCanvas(canvas, foldId, domainMask, domainSize, optio
 }
 
 /**
+ * Renders a warped RGBA photo directly inside the fold domain (without binary cut overlay).
+ */
+export function renderDirectDomainCanvas(canvas, foldId, warpedRgba, domainSize, options = {}) {
+  const { brightness = 0, contrast = 1.15, showGuides = true } = options;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const imgData = new ImageData(domainSize, domainSize);
+  const data = imgData.data;
+  const denom = Math.max(1, domainSize - 1);
+  const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+  for (let y = 0; y < domainSize; y++) {
+    const v = y / denom;
+    for (let x = 0; x < domainSize; x++) {
+      const u = x / denom;
+      const p4 = (y * domainSize + x) * 4;
+      if (!isInsideDomain(foldId, u, v)) {
+        data[p4] = 242;
+        data[p4 + 1] = 238;
+        data[p4 + 2] = 230;
+        data[p4 + 3] = 255;
+        continue;
+      }
+      data[p4] = clamp255((warpedRgba[p4] + brightness - 128) * contrast + 128);
+      data[p4 + 1] = clamp255((warpedRgba[p4 + 1] + brightness - 128) * contrast + 128);
+      data[p4 + 2] = clamp255((warpedRgba[p4 + 2] + brightness - 128) * contrast + 128);
+      data[p4 + 3] = 255;
+    }
+  }
+
+  const off = document.createElement('canvas');
+  off.width = domainSize;
+  off.height = domainSize;
+  off.getContext('2d').putImageData(imgData, 0, 0);
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(off, 0, 0, w, h);
+
+  if (showGuides) {
+    drawDomainGuides(ctx, foldId, w, h);
+  }
+}
+
+/**
+ * Renders a directly unfolded photo buffer onto a canvas with optional fold axes.
+ */
+export function renderDirectUnfoldedCanvas(canvas, directResult, options = {}) {
+  const { showFoldAxes = true } = options;
+  const { outSize, foldId, rgba } = directResult;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+
+  const off = document.createElement('canvas');
+  off.width = outSize;
+  off.height = outSize;
+  off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), outSize, outSize), 0, 0);
+
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(off, 0, 0, w, h);
+
+  if (showFoldAxes) {
+    drawUnfoldedAxes(ctx, foldId, w, h);
+  }
+  ctx.restore();
+}
+
+/**
  * Renders the unfolded paper-cut preview onto a canvas, highlighting detached
  * pieces and optionally drawing symmetry fold axes.
  */
