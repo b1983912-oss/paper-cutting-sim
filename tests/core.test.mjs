@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FOLD_PRESETS, isInsideDomain, mapUnfoldedToDomain } from '../src/core/folds.js';
-import { createCleanDomainMask, unfoldAndDetectFractures } from '../src/core/unfold.js';
+import { createCleanDomainMask, createEmptyDomainMask, unfoldAndDetectFractures } from '../src/core/unfold.js';
+import { computeBrushRadius, stampBrushDab, paintBrushStrokeSegment } from '../src/core/brush.js';
 import { warpPerspectiveRgba, inferCutMaskFromWarpedImage } from '../src/core/vision.js';
 import { traceBinaryContours, buildUnfoldedSvg } from '../src/core/export.js';
 
@@ -246,6 +247,37 @@ test('Smart & hatch-cut modes consolidate loose hatching used as cutout marks on
   const kx = Math.round(0.20 * (DOMAIN_SIZE - 1));
   const ky = Math.round(0.50 * (DOMAIN_SIZE - 1));
   assert.equal(res.domainMask[ky * DOMAIN_SIZE + kx], 1, 'Main unhatched spine paper should be kept');
+});
+
+test('Empty domain mask starts blank and calligraphy brush varies thickness by speed/pressure', () => {
+  const empty = createEmptyDomainMask(DOMAIN_SIZE);
+  const emptyUnfold = unfoldAndDetectFractures('fold4', empty, DOMAIN_SIZE, UNFOLD_SIZE);
+  assert.equal(emptyUnfold.status, 'empty');
+  assert.equal(emptyUnfold.pieceCount, 0);
+
+  const slowRad = computeBrushRadius(8, { shape: 'calligraphy', speedNorm: 0.1 });
+  const fastRad = computeBrushRadius(8, { shape: 'calligraphy', speedNorm: 1.5 });
+  assert.ok(slowRad > fastRad * 2, `Slow brush (${slowRad}) should be substantially thicker than fast brush (${fastRad})`);
+
+  const highPress = computeBrushRadius(8, { shape: 'calligraphy', speedNorm: 0.5, pressure: 0.95, pointerType: 'pen' });
+  const lowPress = computeBrushRadius(8, { shape: 'calligraphy', speedNorm: 0.5, pressure: 0.1, pointerType: 'pen' });
+  assert.ok(highPress > lowPress * 1.6, 'Higher stylus pressure should produce thicker stroke');
+
+  // Painting a connected stroke onto empty mask along fold4 spine yields 1 intact piece
+  paintBrushStrokeSegment(
+    empty,
+    'fold4',
+    DOMAIN_SIZE,
+    { u: 0.02, v: 0.05 },
+    { u: 0.35, v: 0.45 },
+    slowRad,
+    fastRad,
+    1,
+    'calligraphy'
+  );
+  const drawn = unfoldAndDetectFractures('fold4', empty, DOMAIN_SIZE, UNFOLD_SIZE);
+  assert.equal(drawn.status, 'intact');
+  assert.equal(drawn.pieceCount, 1);
 });
 
 test('Hatch-keep preserves enclosed unhatched interior cutouts (square window & narrow wedge)', () => {

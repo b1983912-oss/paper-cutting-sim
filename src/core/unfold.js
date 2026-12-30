@@ -175,3 +175,10 @@ export function createCleanDomainMask(foldId, domainSize = 240) {
   }
   return mask;
 }
+
+/**
+ * Generates a blank (empty) domain mask (all 0s) for drawing shapes from scratch via restore brush.
+ */
+export function createEmptyDomainMask(domainSize = 240) {
+  return new Uint8Array(domainSize * domainSize);
+}

@@ -9,7 +9,7 @@
   <title>視覺藝術｜線上剪紙模擬與斷裂檢測工坊</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=20261223d" />
+  <link rel="stylesheet" href="./styles.css?v=20261230a" />
 </head>
 <body>
   <header class="app-header">
@@ -158,12 +158,18 @@
 
       <!-- 免拍照虛擬試畫模式內容 -->
       <div id="drawSection" class="mode-section hidden">
+        <div class="sample-row" style="padding-top:0;margin-bottom:4px;">
+          <span>畫布起手：</span>
+          <button id="btnStartBlank" type="button" class="btn btn-tool btn-sm active">📄 空白畫布（用修補畫造型）</button>
+          <button id="btnStartFull" type="button" class="btn btn-tool btn-sm">🟥 滿版色紙（用剪刀剪除）</button>
+        </div>
+
         <div class="toolbar wrap">
-          <button id="toolCutBrush" class="btn btn-tool active">✂️ 剪除筆刷</button>
+          <button id="toolRestoreBrush" class="btn btn-tool active">🩹 修補紙張</button>
+          <button id="toolCutBrush" class="btn btn-tool">✂️ 剪除筆刷</button>
           <button id="toolPolyCut" class="btn btn-tool">📐 多邊形剪刀</button>
-          <button id="toolRestoreBrush" class="btn btn-tool">🩹 修補紙張</button>
           <button id="btnUndoDraw" class="btn btn-secondary">↶ 復原</button>
-          <button id="btnResetDraw" class="btn btn-ghost">🗑️ 全部復原</button>
+          <button id="btnResetDraw" class="btn btn-ghost">🗑️ 清空／重設</button>
         </div>
 
         <div id="polyHint" class="mini-hint hidden">
@@ -177,6 +183,11 @@
         </div>
 
         <div class="sliders-box compact">
+          <div class="sample-row" style="padding-top:0;">
+            <span>筆刷形狀：</span>
+            <button id="btnShapeRound" type="button" class="btn btn-tool btn-sm active">⚪ 圓頭線條</button>
+            <button id="btnShapeCalligraphy" type="button" class="btn btn-tool btn-sm">🖌️ 毛筆線條（粗細變化）</button>
+          </div>
           <label class="slider-row">
             <span>筆刷粗細</span>
             <input id="sliderBrushSize" type="range" min="4" max="38" value="16" />
@@ -231,6 +242,6 @@
     <p>© 2026 Chen, Zhi-Xian｜歡迎教育用途免費分享使用</p>
   </footer>
 
-  <script type="module" src="./src/app.js?v=20261223d"></script>
+  <script type="module" src="./src/app.js?v=20261230a"></script>
 </body>
 </html>

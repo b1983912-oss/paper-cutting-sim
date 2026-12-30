@@ -1,4 +1,4 @@
-const CACHE_NAME = 'paper-cutting-sim-v6';
+const CACHE_NAME = 'paper-cutting-sim-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './src/app.js',
   './src/core/folds.js',
   './src/core/unfold.js',
+  './src/core/brush.js',
   './src/core/vision.js',
   './src/core/render.js',
   './src/core/export.js',

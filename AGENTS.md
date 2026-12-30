@@ -24,10 +24,12 @@
 - `src/app.js`：主應用流程與相機／觸控互動控制
 - `src/core/folds.js`：2／4／6／8／12 折對稱幾何與摺軸定義
 - `src/core/unfold.js`：展開運算與 4 連通元件斷裂分離偵測
+- `src/core/brush.js`：圓頭與毛筆（速度／筆壓粗細變化）筆刷幾何引擎
 - `src/core/vision.js`：四點透視校正與純前端鉛筆剪除推測演算法
 - `src/core/render.js`：摺疊草圖與展開預覽渲染（含斷塊標記與摺痕軸線）
 - `src/core/export.js`：展開圖 PNG、單側／展開對照 PNG 與向量 SVG 匯出
 - `tests/core.test.mjs`：核心演算法單元測試（`node --test`）
+- `tutorials/`：操作說明影片（`.mp4` 由 `.gitignore` 排除不上傳 GitHub）、`線上剪紙模擬-操作說明字幕.srt` 與 `線上剪紙模擬-分鏡與字幕腳本.md`
 - `rdq/RDQ-spec-paper-cutting-sim-20261222.md`：已確認之 RDQ 需求規格卡（`status: confirmed`）
 
 ## 同步層級（本專案已建置 L1 ＋ L2 ＋ L3）

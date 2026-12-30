@@ -1,5 +1,6 @@
 import { FOLD_PRESETS, isInsideDomain, getDomainGuideGeometry } from './core/folds.js';
-import { createCleanDomainMask, unfoldAndDetectFractures } from './core/unfold.js';
+import { createCleanDomainMask, createEmptyDomainMask, unfoldAndDetectFractures } from './core/unfold.js';
+import { computeBrushRadius, stampBrushDab, paintBrushStrokeSegment } from './core/brush.js';
 import { warpPerspectiveRgba, inferCutMaskFromWarpedImage } from './core/vision.js';
 import { PAPER_THEMES, drawDomainGuides, renderDomainCanvas, renderUnfoldedCanvas } from './core/render.js';
 import { buildUnfoldedSvg, buildComparisonCanvas } from './core/export.js';
@@ -35,12 +36,18 @@ const state = {
   photoDomainMask: createCleanDomainMask('fold8', DOMAIN_SIZE),
 
   // Draw pipeline state
-  drawTool: 'cut', // 'cut' | 'restore' | 'poly'
+  drawStartMode: 'blank', // 'blank' | 'full'
+  drawTool: 'restore', // 'cut' | 'restore' | 'poly'
+  drawBrushShape: 'round', // 'round' | 'calligraphy'
   brushSize: 16,
   isDrawing: false,
   lastDrawPt: null,
+  lastDrawTime: 0,
+  strokeRadius: 7,
+  lastBrushDir: null,
+  lastStrokeSpeed: 0,
   polyPoints: [],
-  drawDomainMask: createCleanDomainMask('fold8', DOMAIN_SIZE),
+  drawDomainMask: createEmptyDomainMask(DOMAIN_SIZE),
   drawUndoStack: [],
 
   // Latest analysis
@@ -98,6 +105,10 @@ const el = {
   inferDetectedHint: document.getElementById('inferDetectedHint'),
   btnFlipKeepCut: document.getElementById('btnFlipKeepCut'),
 
+  btnStartBlank: document.getElementById('btnStartBlank'),
+  btnStartFull: document.getElementById('btnStartFull'),
+  btnShapeRound: document.getElementById('btnShapeRound'),
+  btnShapeCalligraphy: document.getElementById('btnShapeCalligraphy'),
   toolCutBrush: document.getElementById('toolCutBrush'),
   toolPolyCut: document.getElementById('toolPolyCut'),
   toolRestoreBrush: document.getElementById('toolRestoreBrush'),
@@ -129,7 +140,6 @@ function init() {
   renderFoldPills();
   bindEvents();
   drawCameraGuide();
-  loadSampleSketch('intact', false);
   updatePreview();
 }
 
@@ -188,7 +198,10 @@ function selectFold(foldId) {
   state.quadNorm = structuredClone(FOLD_PRESETS[foldId].defaultQuad);
   state.polyPoints = [];
   state.drawUndoStack = [];
-  state.drawDomainMask = createCleanDomainMask(foldId, DOMAIN_SIZE);
+  state.drawDomainMask =
+    state.drawStartMode === 'blank'
+      ? createEmptyDomainMask(DOMAIN_SIZE)
+      : createCleanDomainMask(foldId, DOMAIN_SIZE);
   state.photoBaseDomainMask = createCleanDomainMask(foldId, DOMAIN_SIZE);
   state.photoDomainMask = createCleanDomainMask(foldId, DOMAIN_SIZE);
   resetPhotoManualOverrides();
@@ -561,42 +574,17 @@ function undoDraw() {
   updatePreview();
 }
 
-function paintMaskBrushAt(mask, u, v, brushSizePx, value) {
-  const denom = DOMAIN_SIZE - 1;
-  const cx = Math.round(u * denom);
-  const cy = Math.round(v * denom);
-  const rad = Math.max(2, Math.round((brushSizePx / 480) * DOMAIN_SIZE));
-  const r2 = rad * rad;
-
-  const y0 = Math.max(0, cy - rad);
-  const y1 = Math.min(DOMAIN_SIZE - 1, cy + rad);
-  const x0 = Math.max(0, cx - rad);
-  const x1 = Math.min(DOMAIN_SIZE - 1, cx + rad);
-
-  for (let y = y0; y <= y1; y++) {
-    const dy = y - cy;
-    for (let x = x0; x <= x1; x++) {
-      const dx = x - cx;
-      if (dx * dx + dy * dy <= r2 && isInsideDomain(state.foldId, x / denom, y / denom)) {
-        mask[y * DOMAIN_SIZE + x] = value;
-      }
-    }
-  }
+function getBaseBrushRadiusPx(brushSizePx) {
+  return Math.max(1.8, (brushSizePx / 480) * DOMAIN_SIZE);
 }
 
-function paintMaskSegment(mask, p0, p1, brushSizePx, value) {
-  const dist = Math.hypot(p1.u - p0.u, p1.v - p0.v);
-  const steps = Math.max(1, Math.ceil(dist * DOMAIN_SIZE * 0.8));
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    paintMaskBrushAt(
-      mask,
-      p0.u + (p1.u - p0.u) * t,
-      p0.v + (p1.v - p0.v) * t,
-      brushSizePx,
-      value
-    );
-  }
+function paintMaskBrushAt(mask, u, v, brushSizePx, value, shape = 'round') {
+  stampBrushDab(mask, state.foldId, DOMAIN_SIZE, u, v, getBaseBrushRadiusPx(brushSizePx), value, shape);
+}
+
+function paintMaskSegment(mask, p0, p1, brushSizePx, value, shape = 'round') {
+  const r = getBaseBrushRadiusPx(brushSizePx);
+  paintBrushStrokeSegment(mask, state.foldId, DOMAIN_SIZE, p0, p1, r, r, value, shape);
 }
 
 function applyPolygonCut(points) {
@@ -750,9 +738,15 @@ function updatePreview() {
   });
 
   if (analysis.status === 'empty') {
-    el.statusBanner.className = 'status-banner status-fractured';
-    el.statusTitle.textContent = '⚠️ 紙張幾乎被全部剪光';
-    el.statusDetail.textContent = '沒有保留下來的紙片，請降低靈敏度或調整剪除區域。';
+    if (state.inputMode === 'draw' && state.drawStartMode === 'blank') {
+      el.statusBanner.className = 'status-banner status-intact';
+      el.statusTitle.textContent = '🖌️ 空白畫布已就緒';
+      el.statusDetail.textContent = '請使用「🩹 修補紙張」在左側紙面畫出造型（可切換「🖌️ 毛筆線條」呈現粗細變化）。';
+    } else {
+      el.statusBanner.className = 'status-banner status-fractured';
+      el.statusTitle.textContent = '⚠️ 紙張幾乎被全部剪光';
+      el.statusDetail.textContent = '沒有保留下來的紙片，請降低靈敏度或調整剪除區域。';
+    }
   } else if (analysis.isIntact) {
     el.statusBanner.className = 'status-banner status-intact';
     el.statusTitle.textContent = '✅ 結構完整（共 1 塊，可安心動刀）';
@@ -1014,6 +1008,31 @@ function bindEvents() {
     renderDrawView();
   };
 
+  const setDrawStartMode = (mode) => {
+    pushDrawUndo();
+    state.drawStartMode = mode;
+    state.polyPoints = [];
+    el.btnStartBlank?.classList.toggle('active', mode === 'blank');
+    el.btnStartFull?.classList.toggle('active', mode === 'full');
+    state.drawDomainMask =
+      mode === 'blank'
+        ? createEmptyDomainMask(DOMAIN_SIZE)
+        : createCleanDomainMask(state.foldId, DOMAIN_SIZE);
+    setDrawTool(mode === 'blank' ? 'restore' : 'cut');
+    updatePreview();
+  };
+
+  const setBrushShape = (shape) => {
+    state.drawBrushShape = shape;
+    el.btnShapeRound?.classList.toggle('active', shape === 'round');
+    el.btnShapeCalligraphy?.classList.toggle('active', shape === 'calligraphy');
+  };
+
+  el.btnStartBlank?.addEventListener('click', () => setDrawStartMode('blank'));
+  el.btnStartFull?.addEventListener('click', () => setDrawStartMode('full'));
+  el.btnShapeRound?.addEventListener('click', () => setBrushShape('round'));
+  el.btnShapeCalligraphy?.addEventListener('click', () => setBrushShape('calligraphy'));
+
   el.toolCutBrush.addEventListener('click', () => setDrawTool('cut'));
   el.toolPolyCut.addEventListener('click', () => setDrawTool('poly'));
   el.toolRestoreBrush.addEventListener('click', () => setDrawTool('restore'));
@@ -1021,7 +1040,10 @@ function bindEvents() {
   el.btnResetDraw.addEventListener('click', () => {
     pushDrawUndo();
     state.polyPoints = [];
-    state.drawDomainMask = createCleanDomainMask(state.foldId, DOMAIN_SIZE);
+    state.drawDomainMask =
+      state.drawStartMode === 'blank'
+        ? createEmptyDomainMask(DOMAIN_SIZE)
+        : createCleanDomainMask(state.foldId, DOMAIN_SIZE);
     renderDrawView();
     updatePreview();
   });
@@ -1044,9 +1066,34 @@ function bindEvents() {
     pushDrawUndo();
     state.isDrawing = true;
     state.lastDrawPt = pt;
+    state.lastDrawTime = performance.now();
+    state.lastBrushDir = null;
+    state.lastStrokeSpeed = 0;
     dCanvas.setPointerCapture(e.pointerId);
+
     const val = state.drawTool === 'cut' ? 0 : 1;
-    paintMaskBrushAt(state.drawDomainMask, pt.u, pt.v, state.brushSize, val);
+    const baseRad = getBaseBrushRadiusPx(state.brushSize);
+    const startRad =
+      state.drawBrushShape === 'calligraphy'
+        ? computeBrushRadius(baseRad * 0.9, {
+            shape: 'calligraphy',
+            speedNorm: 0.25,
+            pressure: e.pressure,
+            pointerType: e.pointerType,
+          })
+        : baseRad;
+    state.strokeRadius = startRad;
+
+    stampBrushDab(
+      state.drawDomainMask,
+      state.foldId,
+      DOMAIN_SIZE,
+      pt.u,
+      pt.v,
+      startRad,
+      val,
+      state.drawBrushShape
+    );
     renderDrawView();
     updatePreview();
   });
@@ -1054,16 +1101,80 @@ function bindEvents() {
   dCanvas.addEventListener('pointermove', (e) => {
     if (!state.isDrawing || state.drawTool === 'poly') return;
     const pt = canvasEventToNorm(dCanvas, e.clientX, e.clientY);
+    const now = performance.now();
+    const dtSec = Math.max(0.006, (now - state.lastDrawTime) / 1000);
+    const dist = Math.hypot(pt.u - state.lastDrawPt.u, pt.v - state.lastDrawPt.v);
+    const speedNorm = dist / dtSec;
+
+    if (dist > 0.002) {
+      state.lastBrushDir = { dx: (pt.u - state.lastDrawPt.u) / dist, dy: (pt.v - state.lastDrawPt.v) / dist };
+    }
+    state.lastStrokeSpeed = speedNorm;
+
     const val = state.drawTool === 'cut' ? 0 : 1;
-    paintMaskSegment(state.drawDomainMask, state.lastDrawPt, pt, state.brushSize, val);
+    const baseRad = getBaseBrushRadiusPx(state.brushSize);
+    const targetRad = computeBrushRadius(baseRad, {
+      shape: state.drawBrushShape,
+      speedNorm,
+      pressure: e.pressure,
+      pointerType: e.pointerType,
+    });
+    const nextRad =
+      state.drawBrushShape === 'calligraphy'
+        ? state.strokeRadius * 0.62 + targetRad * 0.38
+        : baseRad;
+
+    paintBrushStrokeSegment(
+      state.drawDomainMask,
+      state.foldId,
+      DOMAIN_SIZE,
+      state.lastDrawPt,
+      pt,
+      state.strokeRadius,
+      nextRad,
+      val,
+      state.drawBrushShape
+    );
+
+    state.strokeRadius = nextRad;
     state.lastDrawPt = pt;
+    state.lastDrawTime = now;
     renderDrawView();
     updatePreview();
   });
 
   const endDraw = () => {
+    if (
+      state.isDrawing &&
+      state.drawBrushShape === 'calligraphy' &&
+      state.lastDrawPt &&
+      state.lastBrushDir &&
+      state.lastStrokeSpeed > 0.35
+    ) {
+      const val = state.drawTool === 'cut' ? 0 : 1;
+      const tailLen = Math.min(0.028, 0.012 + state.lastStrokeSpeed * 0.01);
+      const tailPt = {
+        u: Math.min(1, Math.max(0, state.lastDrawPt.u + state.lastBrushDir.dx * tailLen)),
+        v: Math.min(1, Math.max(0, state.lastDrawPt.v + state.lastBrushDir.dy * tailLen)),
+      };
+      const tipRad = Math.max(1.2, state.strokeRadius * 0.28);
+      paintBrushStrokeSegment(
+        state.drawDomainMask,
+        state.foldId,
+        DOMAIN_SIZE,
+        state.lastDrawPt,
+        tailPt,
+        state.strokeRadius * 0.72,
+        tipRad,
+        val,
+        'calligraphy'
+      );
+      renderDrawView();
+      updatePreview();
+    }
     state.isDrawing = false;
     state.lastDrawPt = null;
+    state.lastBrushDir = null;
   };
   dCanvas.addEventListener('pointerup', endDraw);
   dCanvas.addEventListener('pointercancel', endDraw);
